@@ -1,0 +1,47 @@
+# OpenBao 2.7.3 (chart openbao/openbao 0.30.8): the platform's secret store
+# for Agent Onboarding (agentic-devops ticket 06). MPL-2.0, the licensing
+# review's drop-in for Vault (BUSL-1.1); the company runs Vault behind the
+# same External Secrets store name, `platform-secrets`.
+#
+# Values and the Cilium policy live in agentic-devops deploy/openbao/. Not
+# GitOps-managed, by design: the TLS Secret (scripts/openbao-tls.sh, run
+# BEFORE the first sync), initialisation and unsealing (scripts/openbao-init.sh,
+# openbao-unseal.sh) and configuration (scripts/openbao-configure.sh).
+# Runbook: agentic-devops docs/runbooks/openbao.md.
+#
+# One replica with integrated Raft and Shamir keys: the pod comes up SEALED
+# after every restart and stays not-Ready (Progressing in Argo CD) until
+# someone runs scripts/openbao-unseal.sh.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: openbao
+  namespace: argocd
+spec:
+  project: default
+  sources:
+    - repoURL: https://openbao.github.io/openbao-helm
+      chart: openbao
+      targetRevision: 0.30.8
+      helm:
+        releaseName: openbao
+        valueFiles:
+          - $values/deploy/openbao/values.yaml
+    - repoURL: https://github.com/rkandru/agentic-devops.git
+      targetRevision: feat/agent-onboarding
+      ref: values
+    - repoURL: https://github.com/rkandru/agentic-devops.git
+      targetRevision: feat/agent-onboarding
+      path: deploy/openbao/manifests
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: openbao
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: restricted
