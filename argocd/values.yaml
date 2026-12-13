@@ -8,8 +8,11 @@ dex:
 notifications:
   enabled: false            # not needed yet
 
-applicationSet:
-  enabled: false            # app-of-apps uses plain Applications
+# The ApplicationSet controller is always deployed by this chart (argo-cd
+# >= 7; there is no applicationSet.enabled key). It runs the `agents`
+# ApplicationSet (apps/agents-applicationset.yaml): one Application per
+# agentic-devops agents/<team>/<agent>/ folder, fenced by the `agents`
+# AppProject. Nothing else here uses it; the rest is app-of-apps.
 
 configs:
   cm:
