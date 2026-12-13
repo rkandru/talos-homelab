@@ -1,0 +1,81 @@
+# One Argo CD Application per self-service agent (agentic-devops ticket 04).
+#
+# For every agentic-devops agents/<team>/<agent>/agent.yaml this generates
+# Application agent-<team>-<agent> in the `agents` AppProject
+# (agents-project.yaml), rendering charts/kagent-agent with that folder's
+# agent.yaml and prompt file plus catalog/skills.yaml into the kagent namespace.
+# Adding a folder creates the Application; deleting the folder deletes the
+# Application, and its resources-finalizer deletes everything it rendered.
+#
+# The template takes team and agent from the file's path, never from the file's
+# content: a crafted Agent Spec cannot rename its Application or change its
+# project, repo or destination. The one content value used is spec.prompt (a
+# bare *.md file name, enforced by the schema and `agentspec validate`).
+#
+# Deleting this ApplicationSet deletes every agent Application AND every agent
+# (preserveResourcesOnDeletion: false is what makes folder deletion clean up).
+# Root therefore never prunes or deletes it (sync-options below); to retire it
+# without touching the agents: kubectl -n argocd delete applicationset agents
+# --cascade=orphan.
+#
+# revision/targetRevision follow the Agent Onboarding integration branch until
+# it merges to main.
+#
+# Runbook: agentic-devops docs/runbooks/agents-argocd.md.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: agents
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - git:
+        repoURL: https://github.com/rkandru/agentic-devops.git
+        revision: feat/agent-onboarding
+        files:
+          - path: agents/*/*/agent.yaml
+  syncPolicy:
+    # Create, update AND delete Applications as folders come and go.
+    applicationsSync: sync
+    preserveResourcesOnDeletion: false
+  template:
+    metadata:
+      name: 'agent-{{ index .path.segments 1 }}-{{ index .path.segments 2 }}'
+      labels:
+        platform.agentic/team: '{{ index .path.segments 1 }}'
+        platform.agentic/agent: '{{ index .path.segments 2 }}'
+        platform.agentic/managed-by: applicationset-agents
+      finalizers:
+        - resources-finalizer.argocd.argoproj.io
+    spec:
+      project: agents
+      source:
+        repoURL: https://github.com/rkandru/agentic-devops.git
+        targetRevision: feat/agent-onboarding
+        path: charts/kagent-agent
+        helm:
+          valueFiles:
+            - '../../{{ .path.path }}/agent.yaml'
+            - ../../catalog/skills.yaml
+          fileParameters:
+            - name: promptText
+              path: '../../{{ .path.path }}/{{ dig "spec" "prompt" "prompt.md" . }}'
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: kagent
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=false
+        retry:
+          limit: 5
+          backoff:
+            duration: 10s
+            factor: 2
+            maxDuration: 3m

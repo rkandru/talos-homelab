@@ -1,0 +1,46 @@
+# The `agents` AppProject: the fence around every self-service agent
+# Application (agentic-devops ticket 04). The `agents` ApplicationSet
+# (agents-applicationset.yaml) puts each agent in it; developers cannot pick
+# another project, because the ApplicationSet lives here in talos-homelab.
+#
+# An agent Application may only:
+#   - read agentic-devops (the Agent Spec, catalog/skills.yaml, the chart)
+#   - deploy into the kagent namespace on this cluster
+#   - create the kinds the kagent-agent chart renders: Agent, ModelConfig
+#     (api.kagent.dev), the prompt ConfigMap, the model-key ExternalSecret, and
+#     batch Jobs for the PostSync smoke hook (ticket 07)
+# Anything else (RBAC, ServiceAccounts, Secrets, workloads, any cluster-scoped
+# kind, any other namespace) fails the sync with "not permitted in project".
+#
+# orphanedResources is deliberately unset: every agent shares the kagent
+# namespace with kagent itself, the Catalog and the factory, so an orphan
+# warning would fire on every agent Application for objects it never owned.
+#
+# Runbook: agentic-devops docs/runbooks/agents-argocd.md.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: agents
+  namespace: argocd
+  annotations:
+    # Before the ApplicationSet (wave 0) generates Applications into it.
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  description: Self-service agents from agentic-devops agents/<team>/<agent>/ (kagent-agent chart only)
+  sourceRepos:
+    - https://github.com/rkandru/agentic-devops.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: kagent
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - group: api.kagent.dev
+      kind: Agent
+    - group: api.kagent.dev
+      kind: ModelConfig
+    - group: ""
+      kind: ConfigMap
+    - group: external-secrets.io
+      kind: ExternalSecret
+    - group: batch
+      kind: Job
