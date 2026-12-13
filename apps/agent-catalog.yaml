@@ -1,0 +1,38 @@
+# The Agent Onboarding Catalog's cluster resources: shared runtime Harnesses
+# (runtime-kagent/-claude/-codex), Catalog MCP servers (RemoteMCPServer plus an
+# ExternalSecret for each credential) and external-service EgressPolicies.
+# Rendered by agentic-devops charts/agent-catalog straight from catalog/*.yaml;
+# DevOps-owned, developers never touch it (agentic-devops catalog/README.md).
+#
+# Only environment settings live here. The Snapshot location must sit under the
+# factory S3 user's factory-local/ prefix (agentic-devops
+# deploy/kagent-install/iam-policy.json), the same as the coder Harness.
+#
+# targetRevision follows the Agent Onboarding integration branch until it
+# merges to main.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: agent-catalog
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/rkandru/agentic-devops.git
+    targetRevision: feat/agent-onboarding
+    path: charts/agent-catalog
+    helm:
+      releaseName: agent-catalog
+      valuesObject:
+        substrate:
+          workerPool: kagent-default
+          snapshotLocation: s3://rkandru-agent-factory/factory-local/substrate/
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kagent
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=false
