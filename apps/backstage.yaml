@@ -1,0 +1,46 @@
+# Backstage, the agent platform's developer portal (agentic-devops ticket 11),
+# hardened the way the company instance will be: image by digest, 2 replicas
+# + PodDisruptionBudget, non-root, read-only root filesystem, no ServiceAccount
+# token, Cilium default-deny, every secret from OpenBao through External
+# Secrets, OIDC login through Keycloak only.
+#
+# Chart and homelab values live in agentic-devops deploy/backstage/. The
+# chart also adds two small CiliumNetworkPolicies outside the namespace
+# (agentgateway-system: the Gateway proxy may reach Backstage; keycloak:
+# Backstage may reach Keycloak), which is why the destination has no
+# namespace override for them.
+#
+# Before the first sync: scripts/backstage-secrets.sh (OpenBao), and a pull
+# credential (scripts/backstage-ghcr-pull.sh). Runbook: agentic-devops
+# docs/runbooks/backstage.md.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: backstage
+  namespace: argocd
+spec:
+  project: default
+  sources:
+    - repoURL: https://github.com/rkandru/agentic-devops.git
+      targetRevision: feat/agent-onboarding
+      path: deploy/backstage/chart
+      helm:
+        releaseName: backstage
+        valueFiles:
+          - $values/deploy/backstage/values-homelab.yaml
+    - repoURL: https://github.com/rkandru/agentic-devops.git
+      targetRevision: feat/agent-onboarding
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: backstage
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: restricted
+        pod-security.kubernetes.io/enforce-version: latest
