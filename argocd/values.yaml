@@ -16,6 +16,12 @@ notifications:
 
 configs:
   cm:
+    # Backstage's Argo CD plugin (agentic-devops ticket 11): a local account
+    # that can only mint API tokens (no UI login), read-only through the RBAC
+    # below. Its token lives in OpenBao platform/backstage/argocd
+    # (agentic-devops scripts/backstage-argocd-token.sh).
+    accounts.backstage: apiKey
+    accounts.backstage.enabled: "true"
     # Chart default, minus the Endpoints/EndpointSlice exclusion: the etcd
     # scrape target (manifests/monitoring/etcd-metrics.yaml) is a manually
     # managed Endpoints object, which Argo CD must be able to sync.
@@ -50,6 +56,14 @@ configs:
         - CiliumEndpointSlice
   params:
     server.insecure: false  # keep TLS on the server, even behind port-forward
+  rbac:
+    # Default stays "no access". `backstage` may only read Applications (and
+    # their project) in the `agents` AppProject: no sync, no delete, no
+    # other project, no clusters/repos/settings.
+    policy.csv: |
+      p, role:backstage-readonly, applications, get, agents/*, allow
+      p, role:backstage-readonly, projects, get, agents, allow
+      g, backstage, role:backstage-readonly
 
 controller:
   resources:
