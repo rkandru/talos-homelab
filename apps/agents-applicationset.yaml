@@ -73,6 +73,9 @@ spec:
           selfHeal: true
         syncOptions:
           - CreateNamespace=false
+          # Refuse to take over an object another Application already manages
+          # (e.g. a spec named after another team's agent).
+          - FailOnSharedResource=true
         retry:
           limit: 5
           backoff:
