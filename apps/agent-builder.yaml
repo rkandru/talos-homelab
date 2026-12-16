@@ -1,0 +1,32 @@
+# The platform's agent builder (Agent Onboarding ticket 09): the agent-builder
+# MCP server in its own namespace and the platform kagent Agent
+# `platform-agent-builder` that uses it. Plain manifests from agentic-devops
+# deploy/agent-builder (runbook docs/runbooks/agent-builder.md). Its Catalog
+# entry (RemoteMCPServer kagent/agent-builder) comes from the agent-catalog
+# Application, like every Catalog MCP server.
+#
+# A platform component, not a self-service agent: it stays outside agents/ and
+# the `agents` AppProject.
+#
+# targetRevision follows the Agent Onboarding integration branch until it
+# merges to main.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: agent-builder
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/rkandru/agentic-devops.git
+    targetRevision: feat/agent-onboarding
+    path: deploy/agent-builder
+    directory:
+      recurse: false
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: agent-builder
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
